@@ -53,24 +53,27 @@
     }
     .omr-fiducial {
       position: absolute;
-      width: 5.5mm;
-      height: 5.5mm;
-      border: 0.65mm solid #000000;
+      width: 9mm;
+      height: 9mm;
+      border: 1.2mm solid #000000;
+      border-radius: 9999px;
       display: flex;
       align-items: center;
       justify-content: center;
       background: #ffffff;
+      box-sizing: border-box;
     }
     .omr-fiducial::after {
       content: '';
-      width: 2.7mm;
-      height: 2.7mm;
+      width: 3.8mm;
+      height: 3.8mm;
+      border-radius: 9999px;
       background: #000000;
     }
-    .fid-tl { top: 4mm; left: 4mm; }
-    .fid-tr { top: 4mm; right: 4mm; }
-    .fid-bl { bottom: 4mm; left: 4mm; }
-    .fid-br { bottom: 4mm; right: 4mm; }
+    .fid-tl { top: 2.25mm; left: 2.25mm; }
+    .fid-tr { top: 2.25mm; right: 2.25mm; }
+    .fid-bl { bottom: 2.25mm; left: 2.25mm; }
+    .fid-br { bottom: 2.25mm; right: 2.25mm; }
 
     .omr-bubble {
       width: 4.5mm;
@@ -101,7 +104,7 @@
       * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
       body > *:not(#print-area) { display: none !important; }
       #print-area { display: block !important; width: 100% !important; background: #fff !important; }
-      .a4-2up-page { border: none !important; margin: 0 !important; }
+      .a4-2up-page { border: none !important; margin: 0 !important; transform: scale(0.95) !important; transform-origin: center center !important; }
       @page { size: A4 landscape; margin: 0mm; }
     }
   </style>
@@ -1270,12 +1273,12 @@ ${buildRollGridHtml(stu.kodu, paket, isBlank)}
         return `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><title>Print OMR A4 (2x A5)</title><style>
           body{margin:0;padding:0;font-family:Inter,Arial,sans-serif;background:#fff;}
           *{-webkit-print-color-adjust:exact;print-color-adjust:exact;box-sizing:border-box;}
-          .a4-2up-page{width:297mm;height:210mm;display:flex;background:#fff;page-break-after:always;break-after:page;}
+          .a4-2up-page{width:297mm;height:210mm;display:flex;background:#fff;page-break-after:always;break-after:page;transform:scale(0.95);transform-origin:center center;}
           .omr-sheet{width:148mm;height:210mm;background:#fff;position:relative;padding:7mm;overflow:hidden;flex-shrink:0;}
           .a4-cut-divider{width:1mm;height:210mm;border-left:1px dashed #94a3b8;flex-shrink:0;}
-          .omr-fiducial{position:absolute;width:5.5mm;height:5.5mm;border:0.65mm solid #000;display:flex;align-items:center;justify-content:center;background:#fff;}
-          .omr-fiducial::after{content:'';width:2.7mm;height:2.7mm;background:#000;}
-          .fid-tl{top:4mm;left:4mm;}.fid-tr{top:4mm;right:4mm;}.fid-bl{bottom:4mm;left:4mm;}.fid-br{bottom:4mm;right:4mm;}
+          .omr-fiducial{position:absolute;width:9mm;height:9mm;border:1.2mm solid #000;border-radius:9999px;display:flex;align-items:center;justify-content:center;background:#fff;box-sizing:border-box;}
+          .omr-fiducial::after{content:'';width:3.8mm;height:3.8mm;border-radius:9999px;background:#000;}
+          .fid-tl{top:2.25mm;left:2.25mm;}.fid-tr{top:2.25mm;right:2.25mm;}.fid-bl{bottom:2.25mm;left:2.25mm;}.fid-br{bottom:2.25mm;right:2.25mm;}
           .omr-bubble{width:4.5mm;height:4.5mm;border-radius:9999px;border:0.35mm solid #be123c;color:#be123c;font-size:7.5pt;font-weight:600;display:inline-flex;align-items:center;justify-content:center;line-height:1;}
           .omr-timing{width:2.5mm;height:2.2mm;background:#000;display:inline-block;flex-shrink:0;}
           .qr-box svg{width:24mm!important;height:24mm!important;display:block;}
@@ -1371,63 +1374,76 @@ ${buildRollGridHtml(stu.kodu, paket, isBlank)}
         return { x: (H[0] * u + H[1] * v + H[2]) / d, y: (H[3] * u + H[4] * v + H[5]) / d };
       }
 
-      // Concentric bullseye corner detector (strict ring symmetry + 1px refinement)
-      function findBullseyeCorner(gray, w, h, rx0, ry0, rx1, ry1, cornerType) {
-        const rMid = Math.max(5, Math.round(w * 0.014));
-        const rOut = Math.max(8, Math.round(w * 0.022));
-        const margin = rOut + 4;
-        const x0 = Math.max(margin, Math.floor(w * rx0)), x1 = Math.min(w - margin - 1, Math.floor(w * rx1));
-        const y0 = Math.max(margin, Math.floor(h * ry0)), y1 = Math.min(h - margin - 1, Math.floor(h * ry1));
-        const dMid = Math.round(rMid * 0.707);
-        const dOut = Math.round(rOut * 0.707);
+      // Concentric bullseye corner detector (supports 9mm ring & 5.5mm legacy square)
+      function findBullseyeCorner(gray, w, h, rx0, ry0, rx1, ry1, cornerType, estSheetW) {
+        const refW = estSheetW || (w * 0.80);
+        const scales = [
+          { rMid: Math.max(4, Math.round(refW * 0.0176)), rOut: Math.max(7, Math.round(refW * 0.0264)) },
+          { rMid: Math.max(3, Math.round(refW * 0.0118)), rOut: Math.max(5, Math.round(refW * 0.0165)) }
+        ];
+        let globalBestScore = -1e9, globalBestPt = null, globalMargin = 10;
 
-        function evalPt(x, y) {
-          const c = gray[y * w + x];
-          if (c > 115) return -1e9;
-          const rPts = [
-            gray[(y - rMid) * w + x], gray[(y + rMid) * w + x],
-            gray[y * w + (x - rMid)], gray[y * w + (x + rMid)],
-            gray[(y - dMid) * w + (x - dMid)], gray[(y - dMid) * w + (x + dMid)],
-            gray[(y + dMid) * w + (x - dMid)], gray[(y + dMid) * w + (x + dMid)]
-          ];
-          const ringMin = Math.min(...rPts);
-          const ringAvg = rPts.reduce((a, b) => a + b, 0) / 8;
-          if (ringMin - c < 25 || ringAvg - c < 45) return -1e9;
-          const oPts = [
-            gray[(y - rOut) * w + x], gray[(y + rOut) * w + x],
-            gray[y * w + (x - rOut)], gray[y * w + (x + rOut)],
-            gray[(y - dOut) * w + (x - dOut)], gray[(y - dOut) * w + (x + dOut)],
-            gray[(y + dOut) * w + (x - dOut)], gray[(y + dOut) * w + (x + dOut)]
-          ];
-          const outerAvg = oPts.reduce((a, b) => a + b, 0) / 8;
-          if (ringAvg - outerAvg < 28) return -1e9;
-          let score = (ringAvg - c) + (ringAvg - outerAvg) * 0.9;
-          if (cornerType === 'tl') score -= (x + y) * 0.03;
-          if (cornerType === 'tr') score -= ((w - x) + y) * 0.03;
-          if (cornerType === 'bl') score -= (x + (h - y)) * 0.03;
-          if (cornerType === 'br') score -= ((w - x) + (h - y)) * 0.03;
-          return score;
-        }
+        for (const scObj of scales) {
+          const rMid = scObj.rMid, rOut = scObj.rOut;
+          const margin = rOut + 3;
+          const x0 = Math.max(margin, Math.floor(w * rx0)), x1 = Math.min(w - margin - 1, Math.floor(w * rx1));
+          const y0 = Math.max(margin, Math.floor(h * ry0)), y1 = Math.min(h - margin - 1, Math.floor(h * ry1));
+          if (x1 <= x0 || y1 <= y0) continue;
+          const dMid = Math.round(rMid * 0.707);
+          const dOut = Math.round(rOut * 0.707);
 
-        let bestScore = -1e9, bestPt = null;
-        for (let y = y0; y < y1; y += 3) {
-          for (let x = x0; x < x1; x += 3) {
-            const sc = evalPt(x, y);
-            if (sc > bestScore) { bestScore = sc; bestPt = { x, y }; }
+          function evalPt(x, y) {
+            const c = gray[y * w + x];
+            if (c > 128) return -1e9;
+            const rPts = [
+              gray[(y - rMid) * w + x], gray[(y + rMid) * w + x],
+              gray[y * w + (x - rMid)], gray[y * w + (x + rMid)],
+              gray[(y - dMid) * w + (x - dMid)], gray[(y - dMid) * w + (x + dMid)],
+              gray[(y + dMid) * w + (x - dMid)], gray[(y + dMid) * w + (x + dMid)]
+            ];
+            const ringMin = Math.min(...rPts);
+            const ringAvg = rPts.reduce((a, b) => a + b, 0) / 8;
+            if (ringMin - c < 20 || ringAvg - c < 38) return -1e9;
+            const oPts = [
+              gray[(y - rOut) * w + x], gray[(y + rOut) * w + x],
+              gray[y * w + (x - rOut)], gray[y * w + (x + rOut)],
+              gray[(y - dOut) * w + (x - dOut)], gray[(y - dOut) * w + (x + dOut)],
+              gray[(y + dOut) * w + (x - dOut)], gray[(y + dOut) * w + (x + dOut)]
+            ];
+            const outerAvg = oPts.reduce((a, b) => a + b, 0) / 8;
+            if (ringAvg - outerAvg < 22) return -1e9;
+            let score = (ringAvg - c) + (ringAvg - outerAvg) * 0.9;
+            if (cornerType === 'tl') score -= (x + y) * 0.025;
+            if (cornerType === 'tr') score -= ((w - x) + y) * 0.025;
+            if (cornerType === 'bl') score -= (x + (h - y)) * 0.025;
+            if (cornerType === 'br') score -= ((w - x) + (h - y)) * 0.025;
+            return score;
+          }
+
+          let bestScore = -1e9, bestPt = null;
+          const step = w > 700 ? 3 : 2;
+          for (let y = y0; y < y1; y += step) {
+            for (let x = x0; x < x1; x += step) {
+              const sc = evalPt(x, y);
+              if (sc > bestScore) { bestScore = sc; bestPt = { x, y }; }
+            }
+          }
+          if (bestPt && bestScore > globalBestScore) {
+            let rxBest = bestPt.x, ryBest = bestPt.y, rScBest = bestScore;
+            for (let dy = -3; dy <= 3; dy++) {
+              for (let dx = -3; dx <= 3; dx++) {
+                const nx = bestPt.x + dx, ny = bestPt.y + dy;
+                if (nx < margin || nx >= w - margin || ny < margin || ny >= h - margin) continue;
+                const sc = evalPt(nx, ny);
+                if (sc > rScBest) { rScBest = sc; rxBest = nx; ryBest = ny; }
+              }
+            }
+            globalBestScore = rScBest;
+            globalBestPt = { x: rxBest, y: ryBest };
+            globalMargin = margin;
           }
         }
-        if (!bestPt || bestScore < 95) return null;
-        // 1px refinement around bestPt
-        let rxBest = bestPt.x, ryBest = bestPt.y, rScBest = bestScore;
-        for (let dy = -3; dy <= 3; dy++) {
-          for (let dx = -3; dx <= 3; dx++) {
-            const nx = bestPt.x + dx, ny = bestPt.y + dy;
-            if (nx < margin || nx >= w - margin || ny < margin || ny >= h - margin) continue;
-            const sc = evalPt(nx, ny);
-            if (sc > rScBest) { rScBest = sc; rxBest = nx; ryBest = ny; }
-          }
-        }
-        return { x: rxBest, y: ryBest };
+        return (globalBestPt && globalBestScore >= 75) ? globalBestPt : null;
       }
 
       function isValidCornerQuad(tl, tr, bl, br, w, h) {
@@ -1605,19 +1621,16 @@ ${buildRollGridHtml(stu.kodu, paket, isBlank)}
 
             let corners;
             if (guideNorm && guideNorm.tl && guideNorm.tr && guideNorm.bl && guideNorm.br) {
-              const padX = 0.22, padY = 0.20;
-              const midX = (guideNorm.tl.x + guideNorm.tr.x) * 0.5;
-              const midY = (guideNorm.tl.y + guideNorm.bl.y) * 0.5;
-              const clampRange = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+              const estSheetW = Math.hypot((guideNorm.tr.x - guideNorm.tl.x) * w, (guideNorm.tr.y - guideNorm.tl.y) * h);
+              const fTl = findBullseyeCorner(gray, w, h, 0.0, 0.0, 0.46, 0.46, 'tl', estSheetW);
+              const fTr = findBullseyeCorner(gray, w, h, 0.54, 0.0, 1.0, 0.46, 'tr', estSheetW);
+              const fBl = findBullseyeCorner(gray, w, h, 0.0, 0.54, 0.46, 1.0, 'bl', estSheetW);
+              const fBr = findBullseyeCorner(gray, w, h, 0.54, 0.54, 1.0, 1.0, 'br', estSheetW);
               corners = {
-                tl: findBullseyeCorner(gray, w, h, clampRange(guideNorm.tl.x - padX, 0, midX - 0.04), clampRange(guideNorm.tl.y - padY, 0, midY - 0.04), clampRange(guideNorm.tl.x + padX, 0, midX - 0.04), clampRange(guideNorm.tl.y + padY, 0, midY - 0.04), 'tl')
-                  || { x: guideNorm.tl.x * w, y: guideNorm.tl.y * h },
-                tr: findBullseyeCorner(gray, w, h, clampRange(guideNorm.tr.x - padX, midX + 0.04, 1), clampRange(guideNorm.tr.y - padY, 0, midY - 0.04), clampRange(guideNorm.tr.x + padX, midX + 0.04, 1), clampRange(guideNorm.tr.y + padY, 0, midY - 0.04), 'tr')
-                  || { x: guideNorm.tr.x * w, y: guideNorm.tr.y * h },
-                bl: findBullseyeCorner(gray, w, h, clampRange(guideNorm.bl.x - padX, 0, midX - 0.04), clampRange(guideNorm.bl.y - padY, midY + 0.04, 1), clampRange(guideNorm.bl.x + padX, 0, midX - 0.04), clampRange(guideNorm.bl.y + padY, midY + 0.04, 1), 'bl')
-                  || { x: guideNorm.bl.x * w, y: guideNorm.bl.y * h },
-                br: findBullseyeCorner(gray, w, h, clampRange(guideNorm.br.x - padX, midX + 0.04, 1), clampRange(guideNorm.br.y - padY, midY + 0.04, 1), clampRange(guideNorm.br.x + padX, midX + 0.04, 1), clampRange(guideNorm.br.y + padY, midY + 0.04, 1), 'br')
-                  || { x: guideNorm.br.x * w, y: guideNorm.br.y * h }
+                tl: fTl || { x: guideNorm.tl.x * w, y: guideNorm.tl.y * h },
+                tr: fTr || { x: guideNorm.tr.x * w, y: guideNorm.tr.y * h },
+                bl: fBl || { x: guideNorm.bl.x * w, y: guideNorm.bl.y * h },
+                br: fBr || { x: guideNorm.br.x * w, y: guideNorm.br.y * h }
               };
             } else {
               corners = {
@@ -2809,15 +2822,11 @@ ${buildRollGridHtml(stu.kodu, paket, isBlank)}
             br: { x: g.x1 / pw, y: g.y1 / ph }
           };
 
-          // Search bullseyes around each of the 4 fixed corner target boxes (wide tolerance, strictly confined to each quadrant)
-          const padX = Math.max(0.20, (g.bw * 0.30) / pw);
-          const padY = Math.max(0.18, (g.bh * 0.24) / ph);
-          const midX = 0.5, midY = 0.5;
-          const clr = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
-          const tl = findBullseyeCorner(gray, pw, ph, clr(latestGuideNorm.tl.x - padX, 0, midX - 0.04), clr(latestGuideNorm.tl.y - padY, 0, midY - 0.04), clr(latestGuideNorm.tl.x + padX, 0, midX - 0.04), clr(latestGuideNorm.tl.y + padY, 0, midY - 0.04), 'tl');
-          const tr = findBullseyeCorner(gray, pw, ph, clr(latestGuideNorm.tr.x - padX, midX + 0.04, 1), clr(latestGuideNorm.tr.y - padY, 0, midY - 0.04), clr(latestGuideNorm.tr.x + padX, midX + 0.04, 1), clr(latestGuideNorm.tr.y + padY, 0, midY - 0.04), 'tr');
-          const bl = findBullseyeCorner(gray, pw, ph, clr(latestGuideNorm.bl.x - padX, 0, midX - 0.04), clr(latestGuideNorm.bl.y - padY, midY + 0.04, 1), clr(latestGuideNorm.bl.x + padX, 0, midX - 0.04), clr(latestGuideNorm.bl.y + padY, midY + 0.04, 1), 'bl');
-          const br = findBullseyeCorner(gray, pw, ph, clr(latestGuideNorm.br.x - padX, midX + 0.04, 1), clr(latestGuideNorm.br.y - padY, midY + 0.04, 1), clr(latestGuideNorm.br.x + padX, midX + 0.04, 1), clr(latestGuideNorm.br.y + padY, midY + 0.04, 1), 'br');
+          // Search bullseyes in each of the 4 quadrants using g.bw as reference sheet width
+          const tl = findBullseyeCorner(gray, pw, ph, 0.0, 0.0, 0.46, 0.46, 'tl', g.bw);
+          const tr = findBullseyeCorner(gray, pw, ph, 0.54, 0.0, 1.0, 0.46, 'tr', g.bw);
+          const bl = findBullseyeCorner(gray, pw, ph, 0.0, 0.54, 0.46, 1.0, 'bl', g.bw);
+          const br = findBullseyeCorner(gray, pw, ph, 0.54, 0.54, 1.0, 1.0, 'br', g.bw);
 
           overlay.width = pw; overlay.height = ph;
           const octx = overlay.getContext('2d');
